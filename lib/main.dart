@@ -1,9 +1,9 @@
-import 'dart:convert';
-
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'data/models/station.dart';
+import 'data/services/database_service.dart';
+import 'data/services/vlille_api_service.dart';
+import 'utils/result.dart';
 
 void main() => runApp(const MaterialApp(home: ApiTestScreen()));
 
@@ -24,45 +24,33 @@ class _ApiTestScreenState extends State<ApiTestScreen> {
   }
 
   Future<void> _callApi() async {
-    try {
-      final uri = Uri.https(
-        'data.lillemetropole.fr',
-        '/geoserver/ogc/features/v1/collections/dsp_ilevia:vlille_temps_reel/items',
-        {'f': 'application/geo+json', 'limit': '1000'},
-      );
+    final api = VlilleApiService();
+    final db = DatabaseService();
 
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+    final before = await db.getStationsCache();
+    final result = await api.fetchStations();
 
-      if (response.statusCode != 200) {
-        setState(() => _result = 'Erreur HTTP ${response.statusCode}');
-        return;
-      }
-
-      final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-      final features = json['features'] as List<dynamic>;
-      final stations = features
-          .map((f) => Station.fromJson(
-              (f as Map<String, dynamic>)['properties'] as Map<String, dynamic>))
-          .toList();
-
-      final inService = stations.where((s) => s.inService).length;
-      final sample = stations
-          .take(5)
-          .map((s) => '${s.name} : ${s.bikes} vélos, ${s.docks} places')
-          .join('\n');
-
-      setState(() => _result =
-          '${stations.length} stations reçues (${json['numberMatched']} au total)\n'
-          '$inService en service\n\n$sample');
-    } catch (e) {
-      setState(() => _result = 'Échec : $e');
+    switch (result) {
+      case Ok(:final value):
+        await db.replaceStationsCache(value.map((s) => s.toDbMap()).toList());
+        final after = await db.getStationsCache();
+        final first = Station.fromDbMap(after.first);
+        setState(() => _result =
+            'Cache SQLite avant appel : ${before.length} stations\n'
+            'API : ${value.length} stations reçues\n'
+            'Cache SQLite après appel : ${after.length} stations\n\n'
+            'Relue depuis SQLite : ${first.name}, ${first.bikes} vélos');
+      case Error(:final error):
+        setState(() => _result =
+            'API en erreur : $error\n'
+            'Cache disponible : ${before.length} stations');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Test API V'Lille")),
+      appBar: AppBar(title: const Text("Test API V'Lille + SQLite")),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: SelectableText(_result),

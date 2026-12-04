@@ -42,4 +42,32 @@ class Station {
       updatedAt: DateTime.tryParse(p['date_modification']?.toString() ?? ''),
     );
   }
+
+  Map<String, Object?> toDbMap() => {
+      'station_id': id,
+      'name': name,
+      'address': address,
+      'city': city,
+      'bikes': bikes,
+      'docks': docks,
+      'state': state,
+      'connected': connected ? 1 : 0,
+      'lat': lat,
+      'lon': lon,
+      'updated_at': updatedAt?.toIso8601String(),
+    };
+
+factory Station.fromDbMap(Map<String, Object?> m) => Station(
+      id: m['station_id'] as int,
+      name: m['name'] as String,
+      address: m['address'] as String? ?? '',
+      city: m['city'] as String? ?? '',
+      bikes: m['bikes'] as int,
+      docks: m['docks'] as int,
+      state: m['state'] as String? ?? '',
+      connected: m['connected'] == 1,
+      lat: m['lat'] as double,
+      lon: m['lon'] as double,
+      updatedAt: DateTime.tryParse(m['updated_at'] as String? ?? ''),
+    );
 }
